@@ -100,6 +100,9 @@ pub fn run() {
             // WebKitGTK spellcheck is off by default — HTML spellCheck alone is a no-op.
             #[cfg(target_os = "linux")]
             enable_webkit_spellcheck(app, &["de_DE", "de", "en_US", "en"]);
+            // Keep http(s) mail links out of the app webview (open system browser).
+            #[cfg(target_os = "linux")]
+            install_external_navigation_policy(app);
             // Incremental IMAP poll — cycles are cheap once the mailbox is warm.
             let scheduler = SyncScheduler::new(
                 state.app.db().clone(),
@@ -559,6 +562,80 @@ pub fn update_unread_badge(app: &AppHandle) {
         let badge = if count > 0 { Some(count as i64) } else { None };
         let _ = win.set_badge_count(badge);
     }
+}
+
+/// True for URLs that belong to the NovaMail shell itself (must stay in-webview).
+#[cfg(target_os = "linux")]
+fn is_novamail_app_uri(uri: &str) -> bool {
+    uri.starts_with("tauri://")
+        || uri.starts_with("http://localhost")
+        || uri.starts_with("https://localhost")
+        || uri.starts_with("http://127.0.0.1")
+        || uri.starts_with("https://127.0.0.1")
+        || uri.starts_with("http://tauri.localhost")
+        || uri.starts_with("https://tauri.localhost")
+        || uri.starts_with("asset://")
+        || uri.starts_with("http://asset.localhost")
+        || uri.starts_with("https://asset.localhost")
+        || uri.starts_with("ipc://")
+        || uri.starts_with("http://ipc.localhost")
+        || uri == "about:blank"
+}
+
+/// Open external http(s) navigations in the system browser instead of replacing NovaMail.
+#[cfg(target_os = "linux")]
+fn install_external_navigation_policy(app: &tauri::App) {
+    use glib::object::Cast;
+    use webkit2gtk::{
+        NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt,
+        PolicyDecisionType, URIRequestExt, WebViewExt,
+    };
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.with_webview(move |webview| {
+        let wv = webview.inner();
+        wv.connect_decide_policy(move |_wv, decision, decision_type| {
+            let intercept = matches!(
+                decision_type,
+                PolicyDecisionType::NavigationAction | PolicyDecisionType::NewWindowAction
+            );
+            if !intercept {
+                return false;
+            }
+            let Some(nav) = decision.downcast_ref::<NavigationPolicyDecision>() else {
+                return false;
+            };
+            let Some(action) = nav.navigation_action() else {
+                return false;
+            };
+            // Allow SPA / asset loads that are not user link clicks.
+            // New-window actions (target=_blank) are always treated as external.
+            if decision_type == PolicyDecisionType::NavigationAction && !action.is_user_gesture() {
+                return false;
+            }
+            let Some(request) = action.request() else {
+                return false;
+            };
+            let Some(uri) = request.uri() else {
+                return false;
+            };
+            if !(uri.starts_with("http://") || uri.starts_with("https://")) {
+                return false;
+            }
+            if is_novamail_app_uri(&uri) {
+                return false;
+            }
+            tracing::info!(%uri, "opening external link in system browser");
+            if let Err(err) = open::that(uri.as_str()) {
+                tracing::warn!(error = %err, %uri, "failed to open external link");
+            }
+            decision.ignore();
+            true
+        });
+        tracing::info!("WebKitGTK external navigation policy installed");
+    });
 }
 
 /// WebKitGTK leaves spell checking disabled on the web context; without this,

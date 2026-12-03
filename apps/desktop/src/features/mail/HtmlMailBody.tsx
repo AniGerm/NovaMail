@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 
 import type { AttachmentDto } from "@/shared/api/types";
+import { isExternalAppHref, openExternal } from "@/shared/lib/openExternal";
 
 interface HtmlMailBodyProps {
   html: string;
@@ -33,6 +34,11 @@ export function prepareSafeMailHtml(html: string): string {
     /(<(?:html|body)\b[^>]*\bstyle\s*=\s*["'][^"']*)\b(?:width|height|min-height)\s*:\s*[^;"']+/gi,
     "$1",
   );
+  // Strip javascript: / data: navigations in hrefs.
+  out = out.replace(
+    /(<a\b[^>]*\bhref\s*=\s*)(["'])\s*(?:javascript:|data:)[^"']*\2/gi,
+    "$1$2#$2",
+  );
   if (out.length > MAX_HTML_CHARS) {
     // Slice on a code-unit boundary that is also a tag boundary when possible.
     const cut = out.lastIndexOf(">", MAX_HTML_CHARS);
@@ -40,6 +46,21 @@ export function prepareSafeMailHtml(html: string): string {
     out = `${out.slice(0, end)}<p style="color:#666;margin-top:1em">[…]</p>`;
   }
   return out;
+}
+
+function handleMailLinkClick(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const anchor = target.closest("a[href]");
+  if (!(anchor instanceof HTMLAnchorElement)) return;
+
+  const href = anchor.getAttribute("href");
+  if (!isExternalAppHref(href)) return;
+
+  // Stop the WebView from navigating NovaMail into a bare browser page.
+  event.preventDefault();
+  event.stopPropagation();
+  void openExternal(href!).catch(() => undefined);
 }
 
 export function HtmlMailBody({
@@ -69,6 +90,8 @@ export function HtmlMailBody({
       className="nova-html-body max-w-none overflow-x-auto text-[15px] leading-7 text-[var(--nova-ink)] [&_img]:h-auto [&_img]:max-w-full [&_table]:max-w-full"
       // Sanitized in Rust; further stripped above. No iframe/Shadow DOM.
       dangerouslySetInnerHTML={{ __html: safe }}
+      onClick={handleMailLinkClick}
+      onAuxClick={handleMailLinkClick}
       onErrorCapture={() => setFailed(true)}
     />
   );
