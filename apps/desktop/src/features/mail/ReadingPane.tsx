@@ -121,6 +121,7 @@ export function ReadingPane({
   const [activeVariant, setActiveVariant] = useState<ReplyVariant>("a");
   const [draft, setDraft] = useState("");
   const [draftCaret, setDraftCaret] = useState(0);
+  const [replyFacts, setReplyFacts] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
@@ -140,6 +141,7 @@ export function ReadingPane({
     setVariantB(null);
     setActiveVariant("a");
     setDraft("");
+    setReplyFacts("");
     setAiError(null);
     setSnoozeOpen(false);
     setShareOpen(false);
@@ -286,6 +288,39 @@ export function ReadingPane({
     setActiveVariant(which);
     setDraft(which === "a" ? variants.a : variants.b);
     requestAnimationFrame(() => draftRef.current?.focus());
+  }
+
+  async function rewriteWithFacts() {
+    const facts = replyFacts.trim();
+    if (!facts) {
+      setAiError(t("replyFactsPlaceholder"));
+      return;
+    }
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const result = await api.aiSuggestReplies(
+        current.summary.id,
+        facts,
+        locale,
+      );
+      const a = result.variants[0] ?? "";
+      const b = result.variants[1] ?? result.variants[0] ?? "";
+      setVariantA(a || null);
+      setVariantB(b || null);
+      const next =
+        activeVariant === "b" ? b || a : a || b;
+      if (next) {
+        setDraft(next);
+        requestAnimationFrame(() => draftRef.current?.focus());
+      } else {
+        setAiError(t("suggestFailed"));
+      }
+    } catch (error) {
+      setAiError((error as AppError).message || t("suggestFailed"));
+    } finally {
+      setAiBusy(false);
+    }
   }
 
   function selectOwn() {
@@ -968,6 +1003,30 @@ export function ReadingPane({
                 {t("replyOwn")}
               </Button>
             </div>
+            <label className="mb-3 grid gap-1.5">
+              <span className="text-xs font-medium text-[var(--nova-ink-muted)]">
+                {t("replyFactsLabel")}
+              </span>
+              <textarea
+                value={replyFacts}
+                onChange={(e) => setReplyFacts(e.target.value)}
+                placeholder={t("replyFactsPlaceholder")}
+                rows={2}
+                disabled={aiBusy || sendBusy}
+                className="w-full resize-y rounded-[var(--nova-radius-md)] border border-[var(--nova-border)] bg-[var(--nova-surface)] px-3 py-2 text-sm leading-5 text-[var(--nova-ink)] outline-none focus:border-[var(--nova-accent)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--nova-accent)_25%,transparent)]"
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={aiBusy || sendBusy || !replyFacts.trim()}
+                  onClick={() => void rewriteWithFacts()}
+                >
+                  {aiBusy ? t("working") : t("rewriteWithFacts")}
+                </Button>
+              </div>
+            </label>
             <label className="grid gap-1.5">
               <span className="sr-only">{t("replyDraftPlaceholder")}</span>
               <SpellSuggestBar

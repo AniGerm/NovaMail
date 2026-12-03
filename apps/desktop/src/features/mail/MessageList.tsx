@@ -116,6 +116,30 @@ export function MessageList({
     lastClickedId.current = null;
   }, [filters.viewMode, filters.accountId, filters.mailboxId, filters.unreadOnly, filters.starredOnly, filters.hasAttachments, filters.sortBy, filters.sortDir]);
 
+  // After flag changes (star/read), refresh open conversation children so stars stick.
+  useEffect(() => {
+    if (filters.viewMode !== "threads" || expandedThreads.size === 0) return;
+    let cancelled = false;
+    const ids = [...expandedThreads];
+    void Promise.all(
+      ids.map(async (threadId) => {
+        try {
+          const items = await api.messagesListByThread(threadId);
+          if (!cancelled) {
+            setThreadMessages((prev) => ({ ...prev, [threadId]: items }));
+          }
+        } catch {
+          /* keep previous children on transient errors */
+        }
+      }),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // threads identity changes when the list query is invalidated after starring
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads, filters.viewMode]);
+
   const toggleThread = async (threadId: string) => {
     const next = new Set(expandedThreads);
     if (next.has(threadId)) {
@@ -632,6 +656,12 @@ export function MessageList({
                       >
                         {thread.subject || t("noSubject")}
                       </span>
+                      {thread.hasStarred ? (
+                        <Star
+                          className="h-3.5 w-3.5 shrink-0 fill-[var(--nova-warning)] text-[var(--nova-warning)]"
+                          aria-label={t("starMessage")}
+                        />
+                      ) : null}
                       {thread.hasAttachments ? (
                         <Paperclip className="h-3.5 w-3.5 shrink-0 text-[var(--nova-ink-muted)]" />
                       ) : null}
@@ -782,7 +812,26 @@ export function MessageList({
                   aria-label={t("starMessage")}
                   aria-pressed={message.starred}
                   className="mt-1 shrink-0 self-start rounded p-0.5 text-[var(--nova-ink-muted)] hover:bg-[var(--nova-surface)] hover:text-[var(--nova-warning)]"
-                  onClick={() => onToggleStar?.(message.id, !message.starred)}
+                  onClick={() => {
+                    const next = !message.starred;
+                    // Keep expanded-thread children in sync immediately.
+                    setThreadMessages((prev) => {
+                      const threadId =
+                        row.kind === "thread-child"
+                          ? row.threadId
+                          : message.threadId;
+                      if (!threadId || !prev[threadId]) return prev;
+                      return {
+                        ...prev,
+                        [threadId]: prev[threadId]!.map((item) =>
+                          item.id === message.id
+                            ? { ...item, starred: next }
+                            : item,
+                        ),
+                      };
+                    });
+                    onToggleStar?.(message.id, next);
+                  }}
                 >
                   <Star
                     className={cn(

@@ -952,6 +952,7 @@ impl Database {
                   COUNT(*) AS message_count,
                   SUM(CASE WHEN (m.flags & {FLAG_SEEN}) = 0 THEN 1 ELSE 0 END) AS unread_count,
                   MAX(m.has_attachments) AS has_attachments,
+                  MAX(CASE WHEN (m.flags & {FLAG_STARRED}) != 0 THEN 1 ELSE 0 END) AS has_starred,
                   (
                     SELECT m2.subject FROM messages m2
                     WHERE m2.thread_id = m.thread_id
@@ -994,6 +995,7 @@ impl Database {
                   COUNT(*) AS message_count,
                   SUM(CASE WHEN (m.flags & {FLAG_SEEN}) = 0 THEN 1 ELSE 0 END) AS unread_count,
                   MAX(m.has_attachments) AS has_attachments,
+                  MAX(CASE WHEN (m.flags & {FLAG_STARRED}) != 0 THEN 1 ELSE 0 END) AS has_starred,
                   (
                     SELECT m2.subject FROM messages m2
                     WHERE m2.thread_id = m.thread_id
@@ -3527,9 +3529,9 @@ fn map_message_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSumma
 }
 
 fn map_thread_list_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadListItemDto> {
-    let latest_from: AddressDto = serde_json::from_str(&row.get::<_, String>(8)?)
+    let latest_from: AddressDto = serde_json::from_str(&row.get::<_, String>(9)?)
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-    let participants: Vec<AddressDto> = serde_json::from_str(&row.get::<_, String>(10)?)
+    let participants: Vec<AddressDto> = serde_json::from_str(&row.get::<_, String>(11)?)
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
     Ok(ThreadListItemDto {
         id: parse_uuid(row.get::<_, String>(0)?)?,
@@ -3538,10 +3540,11 @@ fn map_thread_list_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadListI
         message_count: row.get::<_, i64>(3)? as u32,
         unread_count: row.get::<_, i64>(4)? as u32,
         has_attachments: row.get::<_, i64>(5)? != 0,
-        subject: row.get(6)?,
-        snippet: row.get(7)?,
+        has_starred: row.get::<_, i64>(6)? != 0,
+        subject: row.get(7)?,
+        snippet: row.get(8)?,
         latest_from,
-        account_email: row.get(9)?,
+        account_email: row.get(10)?,
         participants,
     })
 }

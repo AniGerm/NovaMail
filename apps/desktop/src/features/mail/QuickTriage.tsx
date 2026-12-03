@@ -191,6 +191,10 @@ export function QuickTriage({
   const handleKeep = useCallback(() => {
     if (!current) return;
     const id = current.id;
+    // Mark read locally so the green unread counter drops in sync.
+    setQueue((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, unread: false } : item)),
+    );
     advance();
     pendingRef.current += 1;
     void api
@@ -249,6 +253,9 @@ export function QuickTriage({
 
   const done = !current;
   const shown = Math.min(index + (done ? 0 : 1), queue.length);
+  const remainingUnread = queue
+    .slice(index)
+    .reduce((count, item) => count + (item.unread ? 1 : 0), 0);
 
   return (
     <Overlay
@@ -257,7 +264,7 @@ export function QuickTriage({
       aria-modal="true"
       aria-labelledby="triage-title"
     >
-      <div className="nova-fade-in flex max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-[var(--nova-radius-lg)] border border-[var(--nova-border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--nova-accent-soft)_55%,var(--nova-surface)),var(--nova-surface)_38%)] shadow-[var(--nova-shadow)]">
+      <div className="nova-fade-in flex max-h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-[var(--nova-radius-lg)] border border-[var(--nova-border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--nova-accent-soft)_55%,var(--nova-surface)),var(--nova-surface)_38%)] shadow-[var(--nova-shadow)]">
         <div
           className="h-1.5 w-full bg-[var(--nova-surface-2)]"
           role="progressbar"
@@ -322,9 +329,9 @@ export function QuickTriage({
                   <span className="rounded-full bg-[var(--nova-accent)] px-3 py-1 text-xs font-semibold text-white">
                     {index + 1} / {queue.length}
                   </span>
-                  {current.unread ? (
-                    <span className="rounded-full bg-[var(--nova-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--nova-accent)]">
-                      {t("triageNewBadge")}
+                  {remainingUnread > 0 ? (
+                    <span className="rounded-full bg-[color-mix(in_srgb,var(--nova-success)_16%,var(--nova-surface))] px-2.5 py-1 text-xs font-semibold text-[var(--nova-success)]">
+                      {t("triageUnreadRemaining", { count: remainingUnread })}
                     </span>
                   ) : null}
                 </span>
@@ -337,10 +344,7 @@ export function QuickTriage({
               </div>
 
               <div className="px-5 py-5">
-                <h3 className="font-[family-name:var(--nova-font-display)] text-[1.65rem] leading-tight text-[var(--nova-ink)]">
-                  {current.subject || t("noSubject")}
-                </h3>
-                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--nova-ink-muted)]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--nova-ink-muted)]">
                   <span className="font-medium text-[var(--nova-ink)]">
                     {displayName(current.from)}
                   </span>
@@ -348,6 +352,9 @@ export function QuickTriage({
                   <span aria-hidden>·</span>
                   <span>{formatRelative(current.date, locale)}</span>
                 </div>
+                <h3 className="mt-3 font-[family-name:var(--nova-font-display)] text-[1.65rem] leading-tight text-[var(--nova-ink)]">
+                  {current.subject || t("noSubject")}
+                </h3>
 
                 {aiSummary ? (
                   <div className="mt-5 rounded-[var(--nova-radius-md)] border border-[var(--nova-accent)]/25 bg-[var(--nova-accent-soft)] px-4 py-3">
@@ -366,14 +373,24 @@ export function QuickTriage({
                   </div>
                 ) : null}
 
-                <div className="mt-4 rounded-[var(--nova-radius-md)] border border-[var(--nova-border)] bg-[color-mix(in_srgb,var(--nova-bg)_70%,var(--nova-surface))] px-4 py-4">
+                <button
+                  type="button"
+                  className="mt-4 w-full rounded-[var(--nova-radius-md)] border border-[var(--nova-border)] bg-[color-mix(in_srgb,var(--nova-bg)_70%,var(--nova-surface))] px-4 py-4 text-left transition hover:border-[var(--nova-accent)]/45"
+                  onClick={() => setPreviewOpen(true)}
+                  aria-label={t("preview")}
+                >
                   <p className="text-[15px] leading-7 text-[var(--nova-ink)]">
                     {plainPreview(current.snippet)}
                   </p>
-                </div>
+                  {!previewOpen ? (
+                    <p className="mt-2 text-xs text-[var(--nova-ink-muted)]">
+                      {t("triageClickForPreview")}
+                    </p>
+                  ) : null}
+                </button>
 
                 {previewOpen ? (
-                  <div className="mt-4 max-h-72 overflow-y-auto rounded-[var(--nova-radius-md)] border border-[var(--nova-accent)]/30 bg-[var(--nova-surface)] px-4 py-4">
+                  <div className="mt-4 max-h-96 overflow-y-auto rounded-[var(--nova-radius-md)] border border-[var(--nova-accent)]/30 bg-[var(--nova-surface)] px-4 py-4">
                     <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--nova-accent)]">
                       {t("preview")}
                     </p>

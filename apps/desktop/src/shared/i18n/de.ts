@@ -642,6 +642,8 @@ export const de = {
   triageTitle: "Schnellsortierung",
   triageHotkeys: "Tasten: B behalten · L löschen · V Vorschau · Esc schließen",
   triageNewBadge: "Neu",
+  triageUnreadRemaining: "Ungelesen {count}",
+  triageClickForPreview: "Klicken, um die Vorschau zu öffnen",
   triageOlderHintShort: "Ältere Nachrichten",
   triageOlderHint:
     "Alle neuen Nachrichten sind gesichtet. Es folgen ältere Nachrichten.",
@@ -649,6 +651,13 @@ export const de = {
   loadingPreview: "Vorschau wird geladen…",
   triageDone: "Posteingang sortiert. Keine weiteren Nachrichten in dieser Warteschlange.",
   hasAttachments: "Mit Anhängen",
+  forwardIncludeAttachmentsTitle: "Anhänge weiterleiten?",
+  forwardIncludeAttachmentsBody:
+    "Diese Nachricht hat Anhänge. Welche sollen mitgeschickt werden?",
+  forwardWithoutAttachments: "Ohne Anhänge",
+  forwardWithSelected: "Weiterleiten",
+  forwardSelectAll: "Alle auswählen",
+  forwardSelectNone: "Keine",
   hidePreview: "Vorschau ausblenden",
   preview: "Vorschau",
   keepInInbox: "Im Posteingang behalten",

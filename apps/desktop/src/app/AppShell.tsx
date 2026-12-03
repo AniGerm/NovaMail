@@ -20,6 +20,7 @@ import {
   type BulkFlagAction,
   type InboxFilters,
 } from "@/features/mail/MessageList";
+import { ForwardAttachmentsDialog } from "@/features/mail/ForwardAttachmentsDialog";
 import { QuickTriage } from "@/features/mail/QuickTriage";
 import { OfflinePromptDialog } from "@/features/mail/OfflinePromptDialog";
 import { CalendarPanel } from "@/features/calendar/CalendarPanel";
@@ -35,10 +36,12 @@ import type {
   AccountDto,
   AiSettings,
   AppError,
+  AttachmentDto,
   ContactPrefill,
   LabelDto,
   MessageDetailDto,
   OfflinePromptEvent,
+  OutgoingAttachment,
   PlannedSummaryDto,
   RecipientSuggestion,
   SnoozePreset,
@@ -89,6 +92,22 @@ export function AppShell() {
   const [composerBody, setComposerBody] = useState("");
   const [composerSubject, setComposerSubject] = useState<string | undefined>();
   const [composerTo, setComposerTo] = useState<string | undefined>();
+  const [composerAttachments, setComposerAttachments] = useState<
+    OutgoingAttachment[] | undefined
+  >(undefined);
+  const [forwardAttachOpen, setForwardAttachOpen] = useState(false);
+  const [forwardAttachList, setForwardAttachList] = useState<AttachmentDto[]>(
+    [],
+  );
+  const [forwardAttachBusy, setForwardAttachBusy] = useState(false);
+  const [forwardAttachError, setForwardAttachError] = useState<string | null>(
+    null,
+  );
+  const [pendingForwardDraft, setPendingForwardDraft] = useState<{
+    subject: string;
+    bodyText: string;
+    messageId: string;
+  } | null>(null);
   const [contactPrefill, setContactPrefill] = useState<ContactPrefill | null>(
     null,
   );
@@ -600,6 +619,7 @@ export function AppShell() {
         queryKey: ["message", id],
       });
       await queryClient.invalidateQueries({ queryKey: ["messages"] });
+      await queryClient.invalidateQueries({ queryKey: ["threads"] });
       await queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
     },
     [desktop, messageQuery.data, queryClient],
@@ -710,15 +730,70 @@ export function AppShell() {
     return page.messages;
   }, [inboxFilters, searchQuery]);
 
+  const openForwardComposer = useCallback(
+    (subject: string, bodyText: string, attachments?: OutgoingAttachment[]) => {
+      setReplyTo(null);
+      setEditingDraft(null);
+      setComposerSubject(subject);
+      setComposerBody(bodyText);
+      setComposerAttachments(attachments?.length ? attachments : undefined);
+      setComposerTo(undefined);
+      setComposerOpen(true);
+    },
+    [setComposerOpen],
+  );
+
   const handleForward = useCallback(async () => {
     if (!selectedMessageId || !desktop) return;
-    const draft = await api.messagesForwardDraft(selectedMessageId);
-    setReplyTo(null);
-    setEditingDraft(null);
-    setComposerSubject(draft.subject);
-    setComposerBody(draft.bodyText);
-    setComposerOpen(true);
-  }, [desktop, selectedMessageId, setComposerOpen]);
+    setForwardAttachError(null);
+    try {
+      const [draft, attachments] = await Promise.all([
+        api.messagesForwardDraft(selectedMessageId),
+        api.attachmentsList(selectedMessageId).catch(() => [] as AttachmentDto[]),
+      ]);
+      if (attachments.length === 0) {
+        openForwardComposer(draft.subject, draft.bodyText);
+        return;
+      }
+      setPendingForwardDraft({
+        subject: draft.subject,
+        bodyText: draft.bodyText,
+        messageId: selectedMessageId,
+      });
+      setForwardAttachList(attachments);
+      setForwardAttachOpen(true);
+    } catch (err) {
+      setSyncStatus((err as AppError).message || t("failedAddAccount"));
+    }
+  }, [desktop, openForwardComposer, selectedMessageId, setSyncStatus, t]);
+
+  const confirmForwardAttachments = useCallback(
+    async (selectedIds: string[]) => {
+      if (!pendingForwardDraft) return;
+      const { subject, bodyText, messageId } = pendingForwardDraft;
+      if (selectedIds.length === 0) {
+        setForwardAttachOpen(false);
+        setPendingForwardDraft(null);
+        setForwardAttachList([]);
+        openForwardComposer(subject, bodyText);
+        return;
+      }
+      setForwardAttachBusy(true);
+      setForwardAttachError(null);
+      try {
+        const files = await api.attachmentsForCompose(messageId, selectedIds);
+        setForwardAttachOpen(false);
+        setPendingForwardDraft(null);
+        setForwardAttachList([]);
+        openForwardComposer(subject, bodyText, files);
+      } catch (err) {
+        setForwardAttachError((err as AppError).message);
+      } finally {
+        setForwardAttachBusy(false);
+      }
+    },
+    [openForwardComposer, pendingForwardDraft],
+  );
 
   const listTotal =
     inboxFilters.viewMode === "threads"
@@ -916,6 +991,7 @@ export function AppShell() {
       setEditingDraft(detail);
       setComposerBody("");
       setComposerSubject(undefined);
+      setComposerAttachments(undefined);
       setComposerOpen(true);
     },
     [desktop, setComposerOpen],
@@ -931,6 +1007,7 @@ export function AppShell() {
       setEditingDraft(null);
       setComposerBody("");
       setComposerSubject(undefined);
+      setComposerAttachments(undefined);
       setComposerTo(opts?.to);
       setComposerOpen(true);
     },
@@ -946,6 +1023,7 @@ export function AppShell() {
           setEditingDraft(null);
           setComposerBody("");
           setComposerSubject(undefined);
+          setComposerAttachments(undefined);
           setComposerTo(undefined);
           setComposerOpen(true);
         }
@@ -1458,6 +1536,7 @@ export function AppShell() {
                 onReply={() => {
                   setMessageFocusOpen(false);
                   setComposerBody("");
+                  setComposerAttachments(undefined);
                   if (messageQuery.data) {
                     setReplyTo(messageQuery.data);
                     setEditingDraft(null);
@@ -1566,6 +1645,22 @@ export function AppShell() {
           await handleSync();
         }}
       />
+      <ForwardAttachmentsDialog
+        open={forwardAttachOpen}
+        attachments={forwardAttachList}
+        busy={forwardAttachBusy}
+        error={forwardAttachError}
+        onCancel={() => {
+          if (forwardAttachBusy) return;
+          setForwardAttachOpen(false);
+          setPendingForwardDraft(null);
+          setForwardAttachList([]);
+          setForwardAttachError(null);
+        }}
+        onConfirm={(ids) => {
+          void confirmForwardAttachments(ids);
+        }}
+      />
       <Composer
         open={composerOpen}
         accounts={accounts}
@@ -1574,11 +1669,13 @@ export function AppShell() {
         initialBody={composerBody}
         initialSubject={composerSubject}
         initialTo={composerTo}
+        initialAttachments={composerAttachments}
         onClose={() => {
           setComposerOpen(false);
           setComposerBody("");
           setComposerSubject(undefined);
           setComposerTo(undefined);
+          setComposerAttachments(undefined);
           setEditingDraft(null);
         }}
         onSent={async (sentDraftId) => {
@@ -1614,6 +1711,7 @@ export function AppShell() {
         onReply={() => {
           setMessageFocusOpen(false);
           setComposerBody("");
+          setComposerAttachments(undefined);
           if (messageQuery.data) {
             setReplyTo(messageQuery.data);
             setEditingDraft(null);
