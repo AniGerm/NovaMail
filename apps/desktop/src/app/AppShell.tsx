@@ -47,6 +47,7 @@ import type {
   SnoozePreset,
 } from "@/shared/api/types";
 import { useT } from "@/shared/i18n/useT";
+import { isExternalAppHref, openExternal } from "@/shared/lib/openExternal";
 import { useUiStore } from "@/shared/store/uiStore";
 import { nextThemeMode, type ThemeMode } from "@/shared/theme/resolveTheme";
 
@@ -315,6 +316,28 @@ export function AppShell() {
     if (!desktop) return;
     void api.shellSetUiLocale(locale).catch(() => undefined);
   }, [desktop, locale]);
+
+  // Safety net: never let http(s)/mailto links navigate the app webview itself.
+  useEffect(() => {
+    if (!desktop) return;
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const href = anchor.getAttribute("href");
+      if (!isExternalAppHref(href)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void openExternal(href!).catch(() => undefined);
+    };
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("auxclick", onClick, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("auxclick", onClick, true);
+    };
+  }, [desktop]);
 
   // Auto-preview may stay unread. User click / fullscreen / pane engagement → read.
   const markMessageReadLocally = useCallback(
