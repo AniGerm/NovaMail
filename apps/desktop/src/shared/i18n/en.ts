@@ -644,6 +644,8 @@ export const en: Translations = {
   triageTitle: "Quick Sort",
   triageHotkeys: "Keys: K keep · D delete · V preview · Esc close",
   triageNewBadge: "New",
+  triageUnreadRemaining: "Unread {count}",
+  triageClickForPreview: "Click to open the preview",
   triageOlderHintShort: "Older messages",
   triageOlderHint:
     "All new messages have been reviewed. Older messages follow.",
@@ -651,6 +653,13 @@ export const en: Translations = {
   loadingPreview: "Loading preview…",
   triageDone: "Inbox sorted. No more messages in this queue.",
   hasAttachments: "Has attachments",
+  forwardIncludeAttachmentsTitle: "Forward attachments?",
+  forwardIncludeAttachmentsBody:
+    "This message has attachments. Which ones should be included?",
+  forwardWithoutAttachments: "Without attachments",
+  forwardWithSelected: "Forward",
+  forwardSelectAll: "Select all",
+  forwardSelectNone: "None",
   hidePreview: "Hide preview",
   preview: "Preview",
   keepInInbox: "Keep in inbox",

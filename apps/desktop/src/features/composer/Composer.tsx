@@ -30,6 +30,8 @@ interface ComposerProps {
   initialSubject?: string;
   /** Prefill To field (e.g. from command palette) */
   initialTo?: string;
+  /** Prefill outgoing attachments (e.g. forward with selected files). */
+  initialAttachments?: OutgoingAttachment[];
   onClose: () => void;
   /** Called after a successful send; `sentDraftId` is set when a draft was consumed. */
   onSent: (sentDraftId?: string | null) => void | Promise<void>;
@@ -93,6 +95,7 @@ export function Composer({
   initialBody = "",
   initialSubject,
   initialTo,
+  initialAttachments,
   onClose,
   onSent,
   onDraftSaved,
@@ -153,7 +156,7 @@ export function Composer({
     setBodyHtml(html);
     setBodyText(htmlToPlain(html));
     setDraftId(null);
-    setAttachments([]);
+    setAttachments(initialAttachments?.length ? [...initialAttachments] : []);
     setError(null);
     setStatus(null);
     setSendLaterOpen(false);
@@ -178,7 +181,16 @@ export function Composer({
         })
         .catch(() => undefined);
     }
-  }, [open, replyTo, draft, initialBody, initialSubject, initialTo, accounts]);
+  }, [
+    open,
+    replyTo,
+    draft,
+    initialBody,
+    initialSubject,
+    initialTo,
+    initialAttachments,
+    accounts,
+  ]);
 
   if (!open) return null;
 

@@ -3,7 +3,7 @@ use novamail_ipc::{
     UpdateAccountRequest,
     AiInstallOllamaRequest, AiInstallOllamaResponse, AiInstallProgressEvent, AiPullModelRequest,
     AiPullModelResponse, AiPullProgressEvent, AiRuntimeStatus, AiSettings, AppError, AttachmentDto,
-    OpenWithAppDto,
+    OpenWithAppDto, OutgoingAttachment,
     CalDavCollectionDto, CalendarAccountDto, CalendarCollectionDto, CalendarEventDto,
     CalendarInvitationDto, CalendarTaskDto, CardDavServerStatus, ContactsBookSettings,
     ContactsShareMode, ContactsShareStatus, ContactDto, DiscoverCalDavRequest, ExportBackupRequest,
@@ -307,6 +307,19 @@ pub fn attachments_list(
     message_id: Uuid,
 ) -> Result<Vec<AttachmentDto>, AppError> {
     state.app.list_attachments(message_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub async fn attachments_for_compose(
+    state: State<'_, DesktopState>,
+    message_id: Uuid,
+    attachment_ids: Vec<Uuid>,
+) -> Result<Vec<OutgoingAttachment>, AppError> {
+    state
+        .app
+        .attachments_for_compose(message_id, attachment_ids)
+        .await
+        .map_err(map_err)
 }
 
 #[tauri::command]

@@ -185,6 +185,8 @@ export interface ThreadListItemDto {
   messageCount: number;
   unreadCount: number;
   hasAttachments: boolean;
+  /** True when any message in the conversation is starred. */
+  hasStarred?: boolean;
   participants: AddressDto[];
   latestFrom: AddressDto;
   accountEmail: string;

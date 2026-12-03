@@ -243,6 +243,11 @@ export const api = {
     call<SendMessageRequest>("messages_forward_draft", { messageId }),
   attachmentsList: (messageId: string) =>
     call<AttachmentDto[]>("attachments_list", { messageId }),
+  attachmentsForCompose: (messageId: string, attachmentIds: string[]) =>
+    call<OutgoingAttachment[]>("attachments_for_compose", {
+      messageId,
+      attachmentIds,
+    }),
   attachmentsOpenPath: (
     attachmentId: string,
     messageId?: string | null,

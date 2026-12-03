@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Button, Input } from "@novamail/ui";
 
 import {
@@ -77,6 +78,9 @@ export function CalendarPanel({ onAttentionChange }: CalendarPanelProps = {}) {
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
+  const [inviteBusyResponse, setInviteBusyResponse] =
+    useState<InvitationResponse | null>(null);
 
   const range = useMemo(() => {
     if (view === "month") {
@@ -267,12 +271,18 @@ export function CalendarPanel({ onAttentionChange }: CalendarPanelProps = {}) {
   };
 
   const respondInvite = async (id: string, response: InvitationResponse) => {
+    setInviteBusyId(id);
+    setInviteBusyResponse(response);
+    setError(null);
     try {
       await api.calendarInvitationsRespond(id, response);
       setStatus(t("calendarInviteUpdated"));
       await refresh();
     } catch (err) {
       setError((err as AppError).message);
+    } finally {
+      setInviteBusyId(null);
+      setInviteBusyResponse(null);
     }
   };
 
@@ -835,23 +845,47 @@ export function CalendarPanel({ onAttentionChange }: CalendarPanelProps = {}) {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button
                       size="sm"
+                      disabled={inviteBusyId === inv.id}
                       onClick={() => void respondInvite(inv.id, "accept")}
                     >
-                      {t("calendarAccept")}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "accept" ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : null}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "accept"
+                        ? t("working")
+                        : t("calendarAccept")}
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
+                      disabled={inviteBusyId === inv.id}
                       onClick={() => void respondInvite(inv.id, "tentative")}
                     >
-                      {t("calendarMaybe")}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "tentative" ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : null}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "tentative"
+                        ? t("working")
+                        : t("calendarMaybe")}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={inviteBusyId === inv.id}
                       onClick={() => void respondInvite(inv.id, "decline")}
                     >
-                      {t("calendarDecline")}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "decline" ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : null}
+                      {inviteBusyId === inv.id &&
+                      inviteBusyResponse === "decline"
+                        ? t("working")
+                        : t("calendarDecline")}
                     </Button>
                   </div>
                 </article>

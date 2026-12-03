@@ -137,6 +137,9 @@ pub struct ThreadListItemDto {
     pub message_count: u32,
     pub unread_count: u32,
     pub has_attachments: bool,
+    /// True when any message in the thread is starred.
+    #[serde(default)]
+    pub has_starred: bool,
     pub participants: Vec<AddressDto>,
     pub latest_from: AddressDto,
     pub account_email: String,

@@ -1990,6 +1990,69 @@ impl AppState {
         Ok(self.db.list_attachments(message_id)?)
     }
 
+    /// Load selected attachments as outgoing payloads for forward/compose.
+    pub async fn attachments_for_compose(
+        &self,
+        message_id: Uuid,
+        attachment_ids: Vec<Uuid>,
+    ) -> CoreResult<Vec<novamail_ipc::OutgoingAttachment>> {
+        const MAX_BYTES_PER_FILE: u64 = 20 * 1024 * 1024;
+        const MAX_TOTAL_BYTES: u64 = 40 * 1024 * 1024;
+
+        if attachment_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let owned = self.db.list_attachments(message_id)?;
+        let allowed: std::collections::HashSet<Uuid> =
+            owned.iter().map(|a| a.id).collect();
+        let mut out = Vec::with_capacity(attachment_ids.len());
+        let mut total: u64 = 0;
+
+        for attachment_id in attachment_ids {
+            if !allowed.contains(&attachment_id) {
+                return Err(CoreError::Message(format!(
+                    "attachment {attachment_id} does not belong to message {message_id}"
+                )));
+            }
+            let path = self
+                .ensure_attachment_path(attachment_id, Some(message_id), None)
+                .await?;
+            let meta = std::fs::metadata(&path).map_err(|e| {
+                CoreError::Message(format!("cannot read attachment metadata: {e}"))
+            })?;
+            let size = meta.len();
+            if size > MAX_BYTES_PER_FILE {
+                let name = owned
+                    .iter()
+                    .find(|a| a.id == attachment_id)
+                    .map(|a| a.filename.as_str())
+                    .unwrap_or("attachment");
+                return Err(CoreError::Message(format!(
+                    "attachment '{name}' is too large to forward ({size} bytes)"
+                )));
+            }
+            total = total.saturating_add(size);
+            if total > MAX_TOTAL_BYTES {
+                return Err(CoreError::Message(
+                    "selected attachments are too large to forward together".into(),
+                ));
+            }
+            let bytes = std::fs::read(&path)
+                .map_err(|e| CoreError::Message(format!("cannot read attachment: {e}")))?;
+            let row = owned
+                .iter()
+                .find(|a| a.id == attachment_id)
+                .ok_or_else(|| CoreError::Message("attachment row missing".into()))?;
+            out.push(novamail_ipc::OutgoingAttachment {
+                filename: row.filename.clone(),
+                mime: row.mime.clone(),
+                data_base64: B64.encode(bytes),
+            });
+        }
+        Ok(out)
+    }
+
     pub fn upsert_label(&self, request: UpsertLabelRequest) -> CoreResult<LabelDto> {
         let id = request.id.unwrap_or_else(Uuid::new_v4);
         let account_id = request.account_id;

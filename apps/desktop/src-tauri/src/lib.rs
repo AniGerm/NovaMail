@@ -282,6 +282,7 @@ pub fn run() {
             commands::messages_delete,
             commands::messages_forward_draft,
             commands::attachments_list,
+            commands::attachments_for_compose,
             commands::attachments_open_path,
             commands::attachments_list_open_with,
             commands::attachments_open_with,
